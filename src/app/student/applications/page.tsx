@@ -79,6 +79,7 @@ export default async function ApplicationsPage() {
                       <p className="flex items-center gap-1.5 text-xs text-ink-600"><Icon className="h-3.5 w-3.5" aria-hidden="true" />{INTERVIEW_MODE_LABEL[i.mode]}{i.location ? ` · ${i.location}` : ""}</p>
                       {i.notes && <p className="mt-1 text-xs text-ink-600">Note from the employer: {i.notes}</p>}
                     </div>
+                    <a href={`/api/interviews/${i.id}/ics`} download className="text-xs font-semibold text-brand-700 underline-offset-2 hover:underline">Add to calendar</a>
                     {i.meetingLink && <Button href={i.meetingLink} size="sm">Join meeting</Button>}
                   </div>
                 );

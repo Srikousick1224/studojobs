@@ -14,10 +14,15 @@ export function RotatingWord({ words, intervalMs = 2600 }: { words: string[]; in
     return () => window.clearInterval(id);
   }, [words.length, intervalMs]);
 
+  // All words share one grid cell, so the cell is as wide as the longest word and the headline never reflows when the word changes.
   return (
     <>
       <span className="sr-only">{words.join(", ")}</span>
-      <span key={index} className="animate-word inline-block" aria-hidden="true">{words[index]}</span>
+      <span className="inline-grid" aria-hidden="true">
+        {words.map((w, i) => (
+          <span key={w} className={i === index ? "animate-word col-start-1 row-start-1" : "invisible col-start-1 row-start-1"}>{w}</span>
+        ))}
+      </span>
     </>
   );
 }

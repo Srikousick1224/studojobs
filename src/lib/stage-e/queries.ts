@@ -241,7 +241,7 @@ const verificationRow = z.object({
   registration_number: z.string().nullable(),
   notes: z.string().nullable(),
   created_at: z.string(),
-  companies: z.object({ name: z.string(), slug: z.string(), location: z.string().nullable() }).nullable(),
+  companies: z.object({ name: z.string(), slug: z.string(), location: z.string().nullable(), website: z.string().nullable().optional(), about: z.string().nullable().optional() }).nullable(),
 });
 export type PendingVerification = z.output<typeof verificationRow>;
 
@@ -253,7 +253,21 @@ const pendingJobRow = z.object({
   created_at: z.string(),
   /** Present only after migration 009 (job moderation hardening). The reviewer sends it back so a listing edited meanwhile is not approved unseen. */
   content_version: z.number().int().optional(),
-  companies: z.object({ name: z.string() }).nullable(),
+  // The full text a moderator reads before approving. Every field is optional so a row can NEVER fail to parse and silently vanish from the queue.
+  summary: z.string().optional(),
+  responsibilities: z.array(z.string()).optional(),
+  requirements: z.array(z.string()).optional(),
+  perks: z.array(z.string()).optional(),
+  work_mode: z.string().optional(),
+  employment: z.string().optional(),
+  level: z.string().optional(),
+  is_paid: z.boolean().optional(),
+  pay_min: money.optional(),
+  pay_max: money.optional(),
+  pay_period: z.string().nullable().optional(),
+  pay_currency: z.string().optional(),
+  application_deadline: z.string().nullable().optional(),
+  companies: z.object({ name: z.string(), verification_status: z.string().optional() }).nullable(),
 });
 export type PendingJob = z.output<typeof pendingJobRow>;
 
@@ -273,7 +287,7 @@ export async function listPendingVerifications(): Promise<Result<PendingVerifica
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("company_verifications")
-    .select("id, business_email, registration_number, notes, created_at, companies(name, slug, location)")
+    .select("id, business_email, registration_number, notes, created_at, companies(name, slug, location, website, about)")
     .eq("status", "pending")
     .order("created_at", { ascending: true })
     .limit(100);
@@ -286,10 +300,11 @@ export async function listListingsAwaitingReview(): Promise<Result<PendingJob>> 
   const supabase = await createClient();
   const build = (columns: string) =>
     supabase.from("jobs").select(columns).eq("status", "pending_review").order("created_at", { ascending: true }).limit(100);
-  let { data, error } = await build("id, title, type, location, created_at, content_version, companies(name)");
+  const FULL = "id, title, summary, responsibilities, requirements, perks, type, work_mode, employment, level, location, is_paid, pay_min, pay_max, pay_period, pay_currency, application_deadline, created_at, companies(name, verification_status)";
+  let { data, error } = await build(`${FULL}, content_version`);
   // Before migration 009 the column does not exist (Postgres 42703 / PostgREST says so): ask again without it.
   if (error && (error.code === "42703" || /content_version/i.test(error.message))) {
-    ({ data, error } = await build("id, title, type, location, created_at, companies(name)"));
+    ({ data, error } = await build(FULL));
   }
   if (error) return { rows: [], error: GENERIC_ERROR };
   return { rows: parseRows(pendingJobRow, data), error: null };

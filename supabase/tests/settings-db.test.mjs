@@ -3,13 +3,14 @@
  * Run: npm run test:settings-db (also covers migration 013, the employer auto-reply)
  */
 import { PGlite } from "@electric-sql/pglite";
+import { fuzzystrmatch } from "@electric-sql/pglite/contrib/fuzzystrmatch";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const base = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const db = new PGlite();
+const db = new PGlite({ extensions: { fuzzystrmatch } }); // migration 017 needs it
 const SHIM = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
 create schema auth;

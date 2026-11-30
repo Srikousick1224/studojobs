@@ -1,9 +1,10 @@
 "use server";
 
+import { sharedRateLimit } from "@/lib/security/shared-rate-limit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/dal";
-import { rateLimit, tooManyMessage } from "@/lib/security/rate-limit";
+import { tooManyMessage } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult, ResumeLinkResult } from "@/lib/stage-e/result";
 import { checkResumeFile, cleanFileName, cleanLabel, MAX_RESUMES } from "./resume-file";
@@ -18,7 +19,7 @@ const id = z.object({ id: z.uuid() });
  */
 export async function uploadResumeAction(formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("student");
-  const limited = rateLimit(`resume-upload:${viewer.id}`, 10, 60 * 60 * 1000);
+  const limited = await sharedRateLimit("resume-upload", 10, 60 * 60 * 1000, viewer.id);
   if (!limited.ok) return fail(tooManyMessage(limited));
 
   const file = formData.get("file");

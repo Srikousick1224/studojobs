@@ -2,9 +2,16 @@ name: CI
 on:
   push: { branches: [main] }
   pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
+    name: Types, lint, unit + SQL tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # a hung step stops here instead of running for GitHub's default 6 hours
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,5 +21,45 @@ jobs:
         run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm run lint
-      - name: Unit and SQL tests (no secrets, no network)
+      - name: Unit, SQL, policy-matrix and metrics tests (no secrets, no network)
         run: npm test
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  browser:
+    name: Browser journeys + accessibility scan (local stand-in)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90 # not measured on GitHub yet (G3-5); a generous ceiling. Lower it once you have seen a real run time
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["54329:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx next typegen
+      - run: npx playwright install --with-deps chromium
+      - name: Browser journeys, accessibility scan, performance budget, admin-approval journey (stand-in; app restarted between scripts)
+        run: bash scripts/dev/ci-e2e.sh
+      - name: Keep logs and screenshots if the job failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-logs
+          path: /tmp/claude-0
+          retention-days: 7

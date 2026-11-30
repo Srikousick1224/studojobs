@@ -28,6 +28,11 @@ export function DashboardShell({ role, items, userName, children }: { role: stri
   const activeIndex = items.findIndex((i) => i.href === activeHref);
 
   return (
+    <>
+      {/* Same link as on the public pages: a keyboard user should not have to Tab through the whole menu on every page. */}
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:shadow-lift">
+        Skip to content
+      </a>
     <div className="min-h-screen lg:grid lg:grid-cols-[264px_1fr]">
       <aside className="hidden border-r border-ink-100 bg-white lg:block">
         <div className="sticky top-0 flex h-screen flex-col p-5">
@@ -110,10 +115,11 @@ export function DashboardShell({ role, items, userName, children }: { role: stri
             ))}
           </nav>
         </div>
-        <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-10">
+        <main id="main" className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-10">
           {children}
         </main>
       </div>
     </div>
+    </>
   );
 }

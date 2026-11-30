@@ -69,7 +69,7 @@ async function Body({ params }: { params: Promise<{ slug: string }> }) {
 export default function CompanyPage({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <div className="mx-auto max-w-5xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
-      <Suspense fallback={<div className="h-72 animate-pulse rounded-2xl bg-ink-100" aria-label="Loading company" />}>
+      <Suspense fallback={<div className="min-h-[80vh] animate-pulse rounded-2xl bg-ink-100" aria-label="Loading company" />}>
         <Body params={params} />
       </Suspense>
     </div>

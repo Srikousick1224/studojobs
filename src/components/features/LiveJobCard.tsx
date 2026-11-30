@@ -7,11 +7,12 @@ import { Badge } from "@/components/ui/Badge";
 import { timeAgo } from "@/lib/utils";
 import type { SaveMode } from "@/lib/saved/queries";
 import { SaveButton } from "./SaveButton";
+import { t, type Lang } from "@/lib/i18n/dict";
 
 const EMPLOYMENT: Record<JobListItem["employment"], string> = { full_time: "Full-time", part_time: "Part-time", contract: "Contract" };
 
 /** Same card design as JobCard, but driven by a real database row. */
-export function LiveJobCard({ job, saveMode = "guest", saved = false }: { job: JobListItem; saveMode?: SaveMode; saved?: boolean }) {
+export function LiveJobCard({ job, saveMode = "guest", saved = false, lang = "en" }: { job: JobListItem; saveMode?: SaveMode; saved?: boolean; lang?: Lang }) {
   return (
     <article className="group relative rounded-2xl bg-white p-5 shadow-soft ring-1 ring-ink-100 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift hover:ring-brand-200">
       <div className="flex items-start gap-4">
@@ -31,14 +32,14 @@ export function LiveJobCard({ job, saveMode = "guest", saved = false }: { job: J
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <Badge tone={job.type === "internship" ? "mint" : job.type === "freelance" ? "amber" : "brand"}>{jobTypeLabel(job.type)}</Badge>
-        <Badge>{workModeLabel(job.workMode)}</Badge>
-        <Badge>{EMPLOYMENT[job.employment]}</Badge>
-        {!job.isPaid && <Badge tone="amber">Unpaid</Badge>}
+        <Badge tone={job.type === "internship" ? "mint" : job.type === "freelance" ? "amber" : "brand"}>{lang === "en" ? jobTypeLabel(job.type) : t(lang, `card.${job.type}`)}</Badge>
+        <Badge>{lang === "en" ? workModeLabel(job.workMode) : t(lang, `f.${job.workMode}`)}</Badge>
+        <Badge>{lang === "en" ? EMPLOYMENT[job.employment] : t(lang, `card.${job.employment}`)}</Badge>
+        {!job.isPaid && <Badge tone="amber">{t(lang, "card.unpaid")}</Badge>}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-ink-500">
-        <span className="font-semibold text-ink-800">{job.payText}</span>
+        <span className="font-semibold text-ink-800">{!job.isPaid && lang !== "en" ? t(lang, "card.unpaid") : job.payText}</span>
         <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4" aria-hidden="true" />{job.location}</span>
         {job.publishedAt && (
           <span className="inline-flex items-center gap-1"><Clock className="h-4 w-4" aria-hidden="true" />{timeAgo(daysSince(job.publishedAt))}</span>

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { getViewer } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/stage-e/result";
@@ -47,6 +47,7 @@ export async function saveProfileAction(payload: unknown): Promise<ActionResult>
     let { data } = await find();
     if (!data) {
       const ins = await supabase.from("skills").insert({ name }).select("id").single();
+      if (ins.data) revalidateTag("skills", "max"); // the cached suggestion list now has a new skill
       data = ins.data ?? (await find()).data; // a race with another student creating the same skill is fine
     }
     if (!data) {

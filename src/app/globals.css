@@ -39,8 +39,11 @@
   --shadow-lift: 0 2px 4px rgb(22 20 42 / 0.05), 0 12px 32px rgb(109 74 255 / 0.14);
 }
 
+/* The sticky header is 4rem tall. Leave room for it, so a focused element (Shift+Tab scrolls it to the top edge) or an in-page link
+   target is never parked underneath the header. Found by scripts/dev/e2e/keyboard.mjs. */
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
 }
 
 body {
@@ -525,3 +528,12 @@ html.js .rv.rv-in { opacity: 1; transform: none; filter: none; }
 
 /* The repo-wide button press effect above would override the switch's own transition (more specific selector); keep the switch's. */
 button.switch:not(:disabled), button.switch:not(:disabled):active { transform: none; transition: background-color 0.3s var(--ease-apple); }
+
+/* Résumé builder: when a page holds the résumé paper, print only the paper (A4). Other pages print as before. */
+@media print {
+  @page { size: A4; margin: 0; }
+  body:has(#resume-paper) * { visibility: hidden; }
+  body:has(#resume-paper) #resume-paper,
+  body:has(#resume-paper) #resume-paper * { visibility: visible; }
+  body:has(#resume-paper) #resume-paper { position: absolute; inset: 0 auto auto 0; width: 210mm; max-width: none; box-shadow: none; outline: none; --tw-ring-shadow: 0 0 #0000; background: #fff; color: #000; }
+}

@@ -105,7 +105,7 @@ try {
   t.check("profile: removing a skill is saved", sk2[0].n === 4, `n=${sk2[0].n}`);
   await page.goto(`${BASE}/student`); await page.getByText("Complete your profile").waitFor({ timeout: 8000 }).catch(() => {});
   t.check("dashboard: education checklist item is now done", (await page.getByText("Add your education").count()) === 1 && (await page.locator("li", { hasText: "Add your education" }).locator("[aria-label='Done']").count()) === 1);
-  t.check("dashboard: recommendations are matched on skills", (await page.getByText(/Matched on your skills/).count()) === 1 || (await page.getByText("Recommended for you").count()) === 0);
+  t.check("dashboard: recommendations are matched on skills", (await page.getByText(/Ranked by your skills/) /* wording changed with "Matches your skills", 2026-11-29 */.count()) === 1 || (await page.getByText("Recommended for you").count()) === 0);
   t.check("no console errors (profile)", errs.length === 0, errs.join(" | "));
   await ctx.close();
 

@@ -44,7 +44,7 @@ export default function CompaniesPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
       <PageHeader title="Companies hiring beginners" text="Explore employers, see what they do, and check whether they are verified." />
-      <Suspense fallback={<div className="h-72 animate-pulse rounded-2xl bg-ink-100" aria-label="Loading companies" />}>
+      <Suspense fallback={<div className="min-h-[80vh] animate-pulse rounded-2xl bg-ink-100" aria-label="Loading companies" />}>
         <List />
       </Suspense>
     </div>

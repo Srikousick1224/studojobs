@@ -1,111 +1,70 @@
 # STUDOJOB — PROJECT HANDOFF REPORT
-Date: 2026-11-14 · Founder: Harish (calls the assistant "master"; wants friendly teaching, honest answers, **every message's grammar corrected with short issue-by-issue notes**, and **low token use**) · Supersedes the 2026-10-31 report.
+Date: 2026-11-25 (Wednesday) · Founder: Harish · Supersedes `handoff-report-2026-11-24.md` (still correct for everything it describes; this report adds what changed since, and replaces its section 5 and section 10). Older reports (2026-11-22, 2026-11-14) are stale.
 
-> Rule for the next chat: do not claim anything is done unless section 7 marks it **verified**, and always say *which kind* of verification (see "Evidence levels").
+> **Rule for the next chat / Claude Code:** do not say anything is done unless it is marked **verified** here, and always say *which kind* of verification. Never say 100%. Re-run the checks in the appendix before trusting any number.
+
+## Working agreement with Harish (read first)
+- He calls the assistant "master". Friendly buddy/teacher tone, honest exact answers, explain new skills, **very low token use**.
+- **Correct the grammar of every message he sends** (corrected version + short notes). A plain "Continue" is correct.
+- **Every time he types "Continue", START the reply with the percent done and left (from `docs/PROGRESS_SCORECARD.md`) and what is completed; then update project memory and Project docs.**
+- Never claim done without verification and the evidence level. **No live database change without his approval.** **Never touch the "Blonde" Supabase project.** Never ask for or print secrets. **He runs the first-admin SQL himself; the assistant never writes or runs it.**
+- Master role: senior architect, full-stack developer, UI/UX designer, product manager, database architect, security engineer, startup advisor. Inspect before changing, plan, reusable components, real functionality, test everything, never delete working code without need, explain what / why / how / files / how to test.
+- He is a college student in India (AI and Data Science); his PC is Windows/PowerShell. He has only a free Claude plan.
 
 ## Evidence levels (use these exact words)
-- **Unit** — pure TypeScript/zod tests (`tsx --test`).
-- **PGlite** — SQL/RLS tests on an in-memory Postgres (`supabase/tests/*.mjs`).
-- **Local stand-in** — a *real Postgres 16* with the real migrations + a hand-written PostgREST/GoTrue imitation (`scripts/dev/*`) + Playwright browser tests. Realistic, but **not** real Supabase.
-- **Real Supabase** — the live project. Only read-only checks were done by the assistant.
-- **Human-verified** — Harish clicked through it himself.
+Unit (tsx tests) · PGlite (in-memory Postgres SQL/RLS tests) · Local stand-in (real Postgres 16 + my hand-written imitation of PostgREST/GoTrue/Storage `scripts/dev/local-supabase.mjs` + Playwright) · Real Supabase/GitHub/Vercel (**nothing from the Big Plan has run there**) · Human-verified.
 
 ## 1. Vision and objectives
-StudoJob is a career ecosystem for students, fresh graduates and beginner-friendly employers: internships, entry-level and graduate jobs, freelance work, application tracking, community, career resources, and a trusted environment (verified employers, scam reporting, unpaid roles clearly labelled). Long-term: a global platform that can compete with established career sites, with its own visual identity. Authoritative objectives/modules/security rules = the Project description + Project instructions.
+StudoJob: a career ecosystem for students, fresh graduates and beginner-friendly employers — internships, entry-level jobs, freelance, application tracking, community, resources, verified employers and scam reporting. Three promises: verified employers only; beginner first (honest pay or "unpaid"); never left guessing. The Big Engineering Plan (26 pages) has six stages with a gate each: 0 land the code, 1 make it real (staging, first real job), 2 production basics, 3 private beta, 4 product depth, 5 scale.
 
-## 2. Stack and architecture (as built)
-- **Next.js 16.4.3** App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`; React 19.3; TypeScript; Tailwind CSS 4; lucide-react; zod.
-- **Supabase** (`@supabase/ssr`, `@supabase/supabase-js`): Auth (email + Google), Postgres with RLS everywhere, Storage buckets. **No service-role key anywhere in the app.**
-- Rendering rule that matters: pages that need per-user/live data wrap a `Results`/`Body` component in `<Suspense>` and call `await connection()` first. `src/lib/supabase/server.ts` also awaits `connection()` before creating a client (supabase-js reads the clock). `requireRole()` does the same, so a build made without env vars can never bake a "redirect to /login" into a page.
-- `src/proxy.ts` (Next 16's replacement for middleware) refreshes the session with `getClaims()` and gates `/student`, `/employer`, `/admin` by role.
-- `getViewer()` (`src/lib/auth/dal.ts`, React `cache`) = `auth.getUser()` + `profiles` row. Server actions return `ActionResult` (`src/lib/stage-e/result.ts`) and always re-derive identity from the session, never from form fields; RLS/guard triggers make the final call.
-- Appearance system (Settings page): settings in `localStorage`, a pre-paint `INIT_SCRIPT`, `data-*` attributes + CSS tokens (`--h` hue), `FxLayer` effects. Stays in the browser; not sent to the server.
-- Security headers in `next.config.ts` (nosniff, DENY framing, referrer policy, permissions policy, HSTS, no `X-Powered-By`). **No Content-Security-Policy yet** (the inline appearance script needs a per-request nonce).
-- Hosting plan: Vercel + Supabase. Free-plan limits: no branching, 2 projects per org (the second slot is used by an unrelated project named "Blonde" — **never touch it**), auto-pause.
+## 2. Stack and architecture (unchanged)
+Next.js 16.4.6 (read `node_modules/next/dist/docs/` before framework code; AGENTS.md), React 19, TypeScript, Tailwind 4, zod 4, Supabase (Auth, Postgres with RLS everywhere, private Storage), Vercel. App never holds the service-role key. Authorization lives in the database. Server Actions re-derive identity from the session. In-memory rate limiter. CSP/HSTS headers. `src/lib/safe-redirect.ts` gates `?next=`. `src/lib/app-env.ts` + `/api/health`. Live Supabase project `studojob` (ref `wudtjvgwscwivaqieywn`): last read-only check 2026-11-14, migrations 001-007 applied, 0 admins, 0 jobs; **no live change was made since**.
 
-## 3. Features completed (and how verified)
-All "Local stand-in" results below were run on 2026-11-13/14 against the production build (`next build` + `next start`).
-| Feature | Implemented | Verified how |
+## 3. What changed since the 2026-11-24 report (all built 2026-11-24/25 in a fresh unzip + `npm ci`)
+| Item | What exists | Verified by (evidence level) |
 |---|---|---|
-| Auth: register/login/Google/forgot/reset/onboarding/suspended pages, role gating | Yes (Stage D) | PGlite + unit (auth 16); earlier human test of Google login |
-| Public jobs & internships list/detail with search, filters, pagination | Yes (Stage E) | Unit + PGlite; list pages in browser E2E |
-| Apply, my applications, withdraw; employer company/jobs/applicants; admin moderation screens | Yes (Stage E/E2) | Unit + PGlite (stage-e 10, stage-e2 9 + 67 DB checks). **Not human-tested**; admin cannot be tested live (0 admins) |
-| **Saved jobs stored in the database** (`saved_jobs`), Save button with guest/student/hidden modes, `/student/saved` | Yes (this session) | Local stand-in browser E2E (save, reload persistence, saved page, remove, dashboard count; employer sees no button; visitor is sent to sign in) |
-| **Student dashboard with real data** (applications, interviews, saved, skills-matched or latest recommendations, profile checklist) | Yes | Local stand-in browser E2E |
-| **Student profile save** (name, headline, about, college, degree, grad year, location, skills incl. new skills) | Yes | Unit (zod) + local stand-in browser E2E incl. database rows |
-| **Companies list and company page from real data** (verified badge, open roles, safe website link) | Yes | Local stand-in browser E2E |
-| **Report a listing** (reasons, validation, duplicate handling, sign-in required) | Yes | Unit + local stand-in browser E2E + PGlite guard tests |
-| **Admin overview with real counts + 8-week applications chart** | Yes | Local stand-in browser E2E (numbers equal database counts) |
-| Community (posts, kinds, search, sort, saved view, like, comment, bookmark, report, delete, admin hide) | Yes, **needs migrations 010/011 applied** to appear live ("not ready" state until then) | PGlite 39 checks + unit 4 + local stand-in browser E2E **19/19, 3 runs in a row** |
-| Settings: accent colours incl. custom hue, button styles, backgrounds, effects, quick looks, backup/share | Yes | Unit (appearance 10). Visual look **not human-reviewed** |
-| Demo listings (14 companies, 54 listings: 26 jobs / 24 internships / 4 freelance) as **opt-in SQL**, never loaded automatically | Yes | PGlite 10 checks + used by local E2E. **Not run on real Supabase** |
-| Trust pages: About, Safety tips, Help (FAQ), Contact (no invented email; reads `NEXT_PUBLIC_SUPPORT_EMAIL`), Privacy and Terms (**drafts, flagged as needing a lawyer**) | Yes | Build + HTTP 200 smoke test |
-| SEO: `robots.txt`, `sitemap.xml` (static pages + up to 10 pages of jobs + companies), JobPosting JSON-LD on job pages | Yes | Sitemap returned 38 URLs with seed data on local stand-in. JSON-LD **not validated** with Google's tool |
-| Error pages: `error.tsx`, `global-error.tsx`, custom not-found | Yes | Build only; error screens not triggered on purpose |
-| CI workflow `.github/workflows/ci.yml` (typecheck, lint, tests) | Written | **Never run on GitHub** |
+| Baseline | fresh unzip, `npm ci`, type check, lint, `npm test` | all passed before any change (unit, PGlite) |
+| **Q16 paged data download** | `src/lib/account/paged-read.ts` (`readAllPages`, `mergePaged`, `chunk`; page 500, hard limit 20 000 rows, `truncated` flag), `export-shape.ts`, `src/app/api/account/export/route.ts` read page by page in a unique order | Unit 10 (`tests/paged-read.test.ts`); local stand-in journey `export-paging` 26/26 with a 1000/100/25-row cap (stand-in got a `/__max-rows` switch); `e8` 37/37 and `deletion` 50/50 re-run; 3 planted bugs caught. **Not run on real Supabase** |
+| **Q22 `npm audit fix`** | `package-lock.json` only | 0 advisories; type check, lint, tests, production build pass |
+| **Better search (Stage 4 item 1, built early, ahead of the plan's gate)** | Proposed migration `supabase/proposed/20261124000017_better_job_search.sql` + `ROLLBACK_...`: function `public.search_jobs(...)` (security invoker, stable, empty search_path, execute only for anon/authenticated). Ranking: title match > skills/summary > company; company name and skills are searchable; every word must match (AND); minus/quotes/or work; if nothing matches exactly, close matches with typo tolerance (Levenshtein, words of 4+ letters, same first letter, max 1 typo for 4-5 letters, 2 for 6+), flagged `is_fuzzy`. App: `src/lib/search/search-core.ts` (pure helpers), `rankedSearch` + fallback in `src/lib/stage-e/job-queries.ts`, a "No exact matches for “…”. Showing close matches." note on `src/app/(site)/jobs/page.tsx`. **If the function is missing (PGRST202/42883) the old full-text search runs; any other error shows the normal error message.** Typo matching reads titles, company names and skills, **not summaries** (by design) | Unit 10 (`tests/search.test.ts`; 19 planted bugs caught); PGlite `supabase/tests/search-db.test.mjs` 64 checks x 2 suites (planted bugs in the SQL: all real ones caught after I added 5 stronger tests; 1 mutant was equivalent, i.e. changed no behaviour); local stand-in browser journey `scripts/dev/e2e/search.mjs` 49/49 (ranking beats recency, company/skill search, typos, filters, paging, hostile input, axe, phone width, fallback when the function is dropped, loud error on permission denied); `member` 36/36 and `a11y` 103/103 re-run. **Not run on real Supabase. 017 needs the `fuzzystrmatch` extension there = a live database change needing Harish's approval.** Reads all published listings that pass the filters (fine for thousands, not for millions) |
+| Test infrastructure | `supabase/tests/pglite-helpers.mjs`, `community-db` and `settings-db` now load `fuzzystrmatch` (017 needs it; the older suites failed until fixed) | `npm test` exit 0 |
+| Docs | scorecard (40.2%), `DECISIONS_PENDING` (decisions A/G/H/S recorded, Q16/Q22 marked fixed), `IMPLEMENTATION_STATUS`, `STAGING_RUNBOOK` (apply 009 → 017; staging S = local Supabase + Docker on his PC; the extension note) | read back |
+| CI list | `scripts/dev/ci-e2e.sh` now also runs `export-paging` and `search` | **the full `ci-e2e.sh` chain (about 40 minutes) was NOT re-run end to end this session**; only `export-paging`, `search`, `e8`, `deletion`, `member`, `a11y` were run on the final code |
 
-Cleaned up this session: removed dead sample-data components (`JobExplorer, ApplicantTable, ApplyPanel, PostJobForm, JobCard, SavedCountCard, useSavedJobs`), the misleading "Preview data" banner, and the stale footer line that called listings fictional.
+Final checks on this code: `tsc` 0 errors; ESLint 0 errors (0 warnings, lint re-run after the last edit); `npm test` exit 0 = **194 unit tests + 711 PGlite database checks, 0 failures**. Everything else in the 2026-11-24 report (auth, jobs, student, employer, admin, metrics, deletion, audit, health, a11y, Lighthouse: figures from 2026-11-23) is unchanged and not re-run in full.
 
-## 4. Files created or modified this session (all under `studojob-app/`)
-- **Saved jobs:** `src/lib/saved/{queries,actions}.ts`, `src/components/features/SaveButton.tsx` (rewritten), `LiveJobCard.tsx` (props `saveMode`, `saved`), `src/app/student/saved/page.tsx`, `src/app/(site)/jobs/page.tsx`, `jobs/[id]/page.tsx`, `src/app/(site)/page.tsx` (pass save state).
-- **Student:** `src/lib/student/{overview,profile,profile-schema,profile-actions}.ts`, `src/app/student/page.tsx`, `src/app/student/profile/page.tsx`, `src/components/features/ProfileForm.tsx`.
-- **Companies:** `src/lib/stage-e/job-queries.ts` (added `listPublicJobsByIds`, `listPublicCompanies`, `getPublicCompany`), `src/app/(site)/companies/{page,[slug]/page}.tsx`.
-- **Report:** `src/lib/report/{schema,actions}.ts`, `src/components/features/ReportForm.tsx`, `src/app/(site)/report/page.tsx`.
-- **Admin:** `src/lib/admin/overview.ts`, `src/app/admin/page.tsx`.
-- **Auth hardening:** `src/lib/auth/dal.ts` (`requireRole` awaits `connection()`).
-- **Polish:** `src/components/layout/{LegalPage,SiteFooter,DashboardShell}.tsx`, `src/components/ui/Misc.tsx` (removed `SampleDataNotice`), pages `about, safety, help, contact, privacy, terms`, `src/app/{robots,sitemap}.ts`, `error.tsx`, `global-error.tsx`, `next.config.ts`, `.github/workflows/ci.yml`.
-- **Community (earlier this session):** `supabase/proposed/2026111200001{0,1}_*.sql` (+ROLLBACK files), `src/lib/community/*`, `src/components/community/*`, `src/app/(site)/community/*`.
-- **Demo seed:** `scripts/gen-demo-seed.mjs`, `supabase/seed/demo_listings{,_cleanup}.sql`.
-- **Tests:** `tests/member.test.ts` (new), `supabase/tests/{community-db,seed}.test.mjs`, `tests/community.test.ts`, `package.json` gained `test`, `test:member`, `test:community*`, `test:seed`.
-- **Local test infrastructure (dev only, never deployed):** `scripts/dev/{supabase-shim.sql,local-db.mjs,local-supabase.mjs,mint-session.mjs,run-local.sh,up.sh}`, `scripts/dev/e2e/{helpers,community,member}.mjs`, devDependency `pg`.
+## 4. Files created or modified this session
+`src/lib/account/paged-read.ts` (new), `src/lib/account/export-shape.ts`, `src/app/api/account/export/route.ts`, `src/lib/search/search-core.ts` (new), `src/lib/stage-e/job-queries.ts`, `src/app/(site)/jobs/page.tsx`, `tests/paged-read.test.ts` (new), `tests/search.test.ts` (new), `tests/trust-and-safety.test.ts`, `package.json` (scripts `test:paged-read`, `test:search`, `test:search-db`, chained into `npm test`), `package-lock.json`, `scripts/dev/local-supabase.mjs` (`/__max-rows`), `scripts/dev/e2e/export-paging.mjs` (new), `scripts/dev/e2e/search.mjs` (new), `scripts/dev/ci-e2e.sh`, `supabase/proposed/20261124000017_better_job_search.sql` + `ROLLBACK_...` (new), `supabase/tests/search-db.test.mjs` (new), `supabase/tests/pglite-helpers.mjs`, `supabase/tests/community-db.test.mjs`, `supabase/tests/settings-db.test.mjs`, and the four docs above.
 
-## 5. Database schema and backend status
-**Live Supabase project** `studojob` (ref `wudtjvgwscwivaqieywn`, ap-south-1). Read-only check on 2026-11-14:
-- Applied migrations: 001 types_and_helpers, 002 core_tables, 003 functions_and_triggers, 004 row_level_security, 005 storage, 006 reference_data, 007 social_onboarding. **Nothing newer.**
-- Data: 2 auth users, **0 admins**, 1 company, **0 jobs**, 0 applications, 0 saved jobs, 0 reports, **no community tables**.
-- Tables used by the app: `profiles, student_profiles, employer_profiles, companies, company_verifications, jobs, job_categories, job_skills, skills, student_skills, applications, interviews, saved_jobs, resumes, notifications, reports`. Storage buckets: `company-logos` (public), `resumes` (private, pdf/docx 5 MB), `verification-docs` (private).
-- Enums: `application_status` = applied, under_review, shortlisted, interview_scheduled, selected, rejected, withdrawn; `job_status` = draft, pending_review, published, paused, closed, rejected; `verification_status` = pending, approved, rejected.
-- **Proposed, NOT applied anywhere live:** `supabase/proposed/…010_community.sql`, `…011_community_extras.sql` (with rollbacks). Also in Project docs only: `PROPOSED_20261105000008_jobs_guard_rereview.sql` and `PROPOSED_20261105000009_job_moderation_hardening_v5.sql` (`approve_job`, `private.job_approvals`, `content_version`) with a ROLLBACK — reviewed and tested earlier on PGlite only; **the app's moderation screens may assume them — re-check before applying**.
-- **Local stand-in database** (real Postgres 16, throw-away) = migrations 001–007 + proposed 010/011 + demo seed + test users (`student@test.local`, `student2@test.local`, `employer@test.local`, `admin@test.local`; password `Password123!`; the admin exists **only locally**).
-- Supabase advisor note: "leaked password protection" is a dashboard setting (Auth → Passwords), not SQL.
+## 5. Current status
+**22.5 of 56 plan items = 40.2% done, 59.8% left.** Group 1 (engineering from here) 20.5/25; Group 2 (product depth, Stages 4-5) 2.0/16; Group 3 (real world, needs Harish) 0/15. The 59.8% left: Group 3 26.8% of the total, Group 2 about 25.0%, Group 1 8.0%. **Nothing is proven on a real service.**
 
-## 6. How to run things
-- All suites: `npm test` (db 123, auth 16, stage-e 10, stage-e2 9 + 67, community-db 39, seed 10, community 4, member 4, tools/appearance 10). Plus `npx tsc --noEmit` and `npm run lint` (both clean on 2026-11-14).
-- Local browser stack (needs Postgres 16 binaries, Playwright, Linux; **not Windows-friendly as is**): `bash scripts/dev/up.sh`, then `NODE_PATH=$(npm root -g) node scripts/dev/e2e/community.mjs` and `…/member.mjs`. Use `bash scripts/dev/run-local.sh` to rebuild only the app (it kills the old `next-server` first — a stale server once produced misleading errors).
-- Founder (Windows, PowerShell, Node 20+): `npm install`, `npm run dev`, http://localhost:3000, with his own `.env.local` (never share or commit it).
+## 6. Database and backend
+Core tables, enums and the proposed migrations 009-016 are as in the 2026-11-24 report. New: **017** (`search_jobs`, extension `fuzzystrmatch` in schema `extensions`). **Proposed migrations 009-017 are applied nowhere real.** Apply order: 009, then 010 to 017 in number order (skip 008). Backend = Postgres + Supabase only; no e-mail sending, background jobs, error tracker or shared rate limiter.
 
-## 7. What works / what does not
-**Verified on the local stand-in (not real Supabase):** everything marked in section 3 as such, plus no server-log errors and no browser console errors during those runs.
-**Not verified anywhere real:** anything against the live project (no jobs exist, so live pages show honest empty states); Google/email flows were human-tested earlier only for login; emails; storage uploads; the admin screens end-to-end; Vercel deployment; mobile layout and accessibility by a human or automated audit; CI on GitHub.
-**Stand-in limits to remember:** it is my own imitation of PostgREST — it does not implement embedded-resource filters, Storage, realtime, or JWKS. Code that depends on those must be tested on real Supabase.
-**Does not exist yet:** resume upload (profile page says so honestly), employer resume viewing in practice, interview scheduling UI polish, notifications UI, email sending, payments, rate limiting, analytics, account export/delete, strict CSP, i18n.
+## 7. Working / not working
+Working (stand-in/PGlite/unit): everything above. Not working or not proven: anything on real Supabase/GitHub/Vercel; migrations 009-017 not live, so approval-by-version, metrics, account deletion, audit log and ranked search are **not live**; no independent security review; no human screen-reader pass; legal pages are drafts; the stand-in does not imitate the real API's "Max rows" setting except through my test switch.
 
-## 8. Bugs, risks and unfinished tasks
-1. **Blocker:** 0 admins and 0 jobs live. Employers' listings stay `pending_review` and companies stay unverified until someone is admin. Founder decision needed (see section 10).
-2. Unknown job id / company slug: the not-found page shows but HTTP status is **200** because content streams inside `<Suspense>` (Next adds `noindex`). Acceptable for now; revisit for SEO.
-3. Saving a skill lets any signed-in user create a row in `skills` (policy `skills_insert`). Limited to 20 per student and 40 chars; consider moderation or a trigger later.
-4. `listPublicCompanies` shows every company RLS allows (verified or not, labelled). `openRoles` counts published jobs from the first 2000 rows only.
-5. Sitemap covers at most 10 pages of jobs; move to a sitemap index beyond that.
-6. Privacy and Terms are drafts; Contact has no real support address.
-7. Report form is for job listings; reporting a company or a user directly has no UI yet (reports table supports `company_id`).
-8. `npm audit` advisories were never reviewed. No Content-Security-Policy.
-9. CI file untested; dev scripts are Linux-only.
-10. Hydration/console-error checks exist only inside the local E2E scripts.
+## 8. Bugs and unfinished tasks
+- Open: all of Group 3 (15 items); independent security review; Q1-Q24 defaults need his confirmation (Q16 and Q22 are now fixed); ADR-only items (shared rate limits, e-mail, error tracking, backup drill, k6); the browser CI job's 90-minute limit is a guess; Group 2 mostly unbuilt.
+- Found and fixed this session: (1) type error in the export route (dynamic select text); (2) old export test used a removed constant; (3) fixture limits (students max 30 skills; seeded employer has no company); (4) search DB fixtures that assumed wrong visibility rules; (5) **older PGlite suites broke once 017 existed because the extension was not loaded** — fixed in the helper and two suites; (6) the first search journey crashed on a fixture summary under 20 characters (a database rule) and had two wrong expectations about typo matching (summaries are not typo-matched).
+- Build gotchas: see the 2026-11-24 report (use `bash scripts/dev/run-local.sh`; restart the app between journeys; processes die between replies; run long chains in chunks under 10 minutes).
 
-## 9. Important decisions and standing instructions
-- Do **not** redesign; extend the existing implementation and visual identity ("Studo": violet + mint, Plus Jakarta Sans/Inter).
-- **No live database changes** by the assistant: new SQL goes in `supabase/proposed/` or `supabase/seed/`; the founder applies it. Supabase MCP is used **read-only**.
-- **Do not create an admin account or run SQL to make one** unless the founder explicitly decides.
-- No fake data presented as real: demo listings are opt-in SQL for staging/testing only, with `demo-*` slugs and `@demo.studojob.invalid` users.
-- Never print, request, or commit secrets / `.env.local`; never put `.env.local` in a zip; no service-role key in the app.
-- Label test evidence precisely (levels above). Do not claim "tested" for stand-in-only results without saying so.
-- Never touch the "Blonde" Supabase project.
-- Style: friendly, simple explanations, honest, correct the grammar of each user message briefly, keep replies short.
+## 9. Decisions and instructions
+Decisions given 2026-11-24: **A = (a), G = (a), H = (a), S = local Supabase CLI + Docker Desktop on his Windows PC.** **F (first city) is still blank — ask him once.** M, E, B, P are still open (plan suggestions in `docs/DECISIONS_PENDING.md`). Docker and the Supabase CLI could not be run in the assistant's sandbox, so the local-staging steps are untested by me. Extend, do not redesign ("Studo": violet + mint). New SQL only in `supabase/proposed/` with a ROLLBACK file and a test. Zips exclude `node_modules`, `.next`, `.env*`, `.lighthouseci`, scratch files.
 
-## 10. Exact next task
-**Goal: get the first real, public listing onto the live site and prove it on real Supabase.** In a new chat in this Project:
-1. Ask Harish to upload the latest zip (cloud copy is temporary) and to choose **one** way to unblock moderation: (a) he runs a one-time SQL to make his own account admin, which he writes/approves himself, or (b) he approves keeping the founder-only path and uses a staging project. Do not decide for him.
-2. Review `claude/PROPOSED_20261105000009_job_moderation_hardening_v5.sql` (+ rollback) against the current admin/moderation code; copy it into `supabase/proposed/`; re-run it on the local real-Postgres stand-in including a two-session concurrency test.
-3. With Harish's explicit approval, apply 008/009 (if still wanted) and community 010/011 to **a staging Supabase project** (delete/pause "Blonde" or use the local CLI), run the demo seed there, and execute `member.mjs`/`community.mjs`-style flows by hand with him.
-4. Then build **resume upload** (private storage + `resumes` table + employer signed-link access) and verify it on real Supabase.
-5. After that: rate limiting, email notifications, CSP with nonce, account export/delete, mobile + accessibility audit, move Privacy/Terms to lawyer-reviewed text.
+## 10. The exact next task
+**Only Harish can unblock the real world (2 minutes): tell the assistant his first city (F).** Then, one simple step at a time (assistant guides, he clicks):
+1. Put this code on a new branch of GitHub repo `Srikousick1224/studojobs` and open a pull request so CI runs on GitHub for the first time (the zip is not a git repo; PR #1 = stage E7, PR #2 = stage E8; confirm what is already on GitHub). Fix what CI shows.
+2. Merge PR #1/#2, tag `v0.8.0`, run `scripts/github/protect-main.sh` (preview first, then `--apply`; `REVIEWS=0` while he works alone).
+3. Create staging (local Supabase + Docker on his PC); apply migrations 009 → 017 with rollbacks ready (never production first; 017 turns on the `fuzzystrmatch` extension, so ask him first); **he runs the first-admin SQL himself**.
+4. Run `scripts/staging/resume-isolation-test.mjs`; one real sign-up and one resend (Q13); set `NEXT_PUBLIC_APP_ENV` everywhere and check `/api/health`.
+5. Stage 1 exit test: one real job live, one real student applies, the real employer sees it. Human security review before real student data.
+
+**If he only types "Continue" (no accounts needed), build in this order, each marked "built early, ahead of the plan's gate":** (1) finish "matches your skills" (rules, with the reason shown), (2) saved searches and alerts (reuse `search_jobs`), (3) résumé builder, (4) interview preparation, (5) installable phone app (PWA), (6) employer analytics, (7) Tamil and Hindi. **AI items last** and only under the plan's AI rules (tell the student when AI was used, a human decides, no résumé to an outside AI service without consent and a privacy review, log what the AI saw and said). Each item: proposed migration + rollback + PGlite test when SQL is needed, unit tests, a browser journey, re-run type check, lint and `npm test`, then update the scorecard honestly.
+
+## Appendix: restart and run
+- A new chat/sandbox is empty: the code exists only in the zip. Unzip into a fresh empty folder, then `npm ci`.
+- Checks: `npm run typecheck`, `npm run lint`, `npm test` (about 2-3 minutes).
+- Local stack: `bash scripts/dev/up.sh` (Postgres 16 on 54329 + stand-in 54331 + app 3060; applies proposed migrations except 009; `WITH_009=1` adds 009). Journeys: `node scripts/dev/e2e/<name>.mjs` (restart the app with `bash scripts/dev/run-local.sh --no-build` between journeys). Full chain: `bash scripts/dev/ci-e2e.sh` (about 40 minutes; run in chunks).
+- Repo files are the source of truth; Project docs hold copies.

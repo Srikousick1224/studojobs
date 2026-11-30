@@ -2,7 +2,13 @@
  * LOCAL DEV/TEST ONLY — a small stand-in for the two Supabase services StudoJob talks to:
  *   - PostgREST  (/rest/v1/*)  -> translated to SQL and run against a REAL Postgres as role anon/authenticated,
  *                                 so Row Level Security and the guard triggers decide every result.
- *   - GoTrue     (/auth/v1/*)  -> only what the app calls: user lookup, password sign-in, refresh, logout.
+ *   - GoTrue     (/auth/v1/*)  -> only what the app calls: user lookup, password sign-in, refresh, logout, and e-mail sign-up
+ *                    ("Confirm email" ON + PKCE, like a normal Supabase project: signup, verify link, code exchange, resend).
+ *                    The e-mails it would send can be read at GET /__mail?to=<address> (this stand-in only, like Mailpit);
+ *                    POST /__mail/age {to, seconds} pretends time has passed (the 60-second limit between e-mails to one address).
+ *                    POST /__latency {ms} delays every data (REST) answer, so the streamed parts of a page arrive late (layout-shift test).
+ *                    POST /__max-rows {n} caps how many rows ONE data request returns (0 = no cap), like the hosted API's "Max rows"
+ *                    setting (default 1000 there). Start the stand-in with STANDIN_MAX_ROWS=1000 to run everything under the cap.
  *   - Storage    (/storage/v1/*) -> upload, delete and signed links. Access is decided by the REAL storage.objects
  *                                 policies from migration 005 (run as the caller); file bytes are kept in memory.
  *
@@ -12,6 +18,7 @@
  *
  *   DATABASE_URL=postgres://postgres@127.0.0.1:54329/studojob_local node scripts/dev/local-supabase.mjs
  */
+import { pathToFileURL } from "node:url";
 import crypto from "node:crypto";
 import http from "node:http";
 import pg from "pg";
@@ -43,8 +50,11 @@ export function sessionFor(user, ttl = 3600) {
   const access_token = signJwt({ sub: user.id, role: "authenticated", aud: "authenticated", email: user.email, exp });
   return { access_token, token_type: "bearer", expires_in: ttl, expires_at: exp, refresh_token: `r-${user.id}`, user: userJson(user) };
 }
+/** Like GoTrue, the user carries one identity per way of signing in ("email", "google", ...), taken from app_metadata. */
+const providersOf = (u) => { const m = u.raw_app_meta_data ?? {}; return Array.isArray(m.providers) && m.providers.length ? m.providers : [m.provider ?? "email"]; };
 const userJson = (u) => ({
   id: u.id, aud: "authenticated", role: "authenticated", email: u.email,
+  identities: providersOf(u).map((provider) => ({ provider, identity_id: `${u.id}:${provider}`, user_id: u.id })),
   email_confirmed_at: u.email_confirmed_at ? new Date(u.email_confirmed_at).toISOString() : null,
   app_metadata: u.raw_app_meta_data ?? { provider: "email" }, user_metadata: u.raw_user_meta_data ?? {},
   created_at: u.created_at ? new Date(u.created_at).toISOString() : new Date().toISOString(),
@@ -228,6 +238,7 @@ function logicTree(table, alias, expr, params, negate = false) {
   const sql = `(${parts.join(m[2] === "and" ? " and " : " or ")})`;
   return neg ? `not ${sql}` : sql;
 }
+let maxRows = Math.max(0, Number(process.env.STANDIN_MAX_ROWS ?? 0) || 0); // 0 = no cap; set with POST /__max-rows {n} (tests only)
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 function buildWhere(table, alias, searchParams, params) {
   const conds = [];
@@ -324,7 +335,10 @@ async function handleRest(req, url, body, claims) {
     if (method === "GET" || method === "HEAD") {
       const where = buildWhere(table, alias, url.searchParams, params);
       const order = buildOrder(table, alias, url.searchParams.get("order"));
-      const limit = url.searchParams.get("limit"), offset = Number(url.searchParams.get("offset") ?? 0);
+      const asked = url.searchParams.get("limit");
+      // Like PostgREST's max-rows: a request can never get more than the cap, whatever limit or range it asks for.
+      const limit = maxRows > 0 ? Math.min(asked == null ? maxRows : Number(asked), maxRows) : asked;
+      const offset = Number(url.searchParams.get("offset") ?? 0);
       let total = null;
       if (wantsCount) total = Number((await c.query(`select count(*)::int as n from public.${q(table)} as ${alias}${where.length ? ` where ${where.join(" and ")}` : ""}`, params)).rows[0].n);
       if (method === "HEAD") return { status: 200, json: null, headers: { "Content-Range": `*/${total ?? 0}` } };
@@ -384,6 +398,90 @@ async function handleRest(req, url, body, claims) {
 const readBody = (req) => new Promise((resolve) => { let s = ""; req.on("data", (d) => (s += d)); req.on("end", () => { try { resolve(s ? JSON.parse(s) : null); } catch { resolve(null); } }); });
 const bearer = (req) => { const h = String(req.headers.authorization ?? ""); return h.startsWith("Bearer ") ? h.slice(7) : null; };
 
+/* ------------------------------------------------------------------ e-mail sign-up (Confirm email ON, PKCE) */
+const ORIGIN = `http://localhost:${process.env.PORT ?? 54331}`;
+const mailbox = [];                 // what a real project would e-mail: { to, type, token, redirect_to, used, atMs, pkce, challenge, method }
+const flows = new Map();            // one-time code -> { user_id, challenge, method }
+const passwords = new Map();        // address -> password chosen at sign-up (every other test user uses LOCAL_TEST_PASSWORD)
+// A real project lets one address be e-mailed once per 60 seconds (STANDIN_MAIL_INTERVAL_MS=0 switches this off for a run).
+const MAIL_INTERVAL_MS = Number(process.env.STANDIN_MAIL_INTERVAL_MS ?? 60000);
+const emailOf = (v) => String(v ?? "").trim().toLowerCase();
+/** The PKCE challenge a client sent with sign-up or resend. Without one, a real server uses the older "implicit" flow (tokens after a #). */
+const pkceOf = (body) => (body?.code_challenge ? { challenge: String(body.code_challenge), method: String(body.code_challenge_method ?? "s256").toLowerCase() } : null);
+function queueMail(user, type, redirectTo, pkce) {
+  for (const m of mailbox) if (m.to === user.email.toLowerCase() && m.type === type) m.used = true; // a new link replaces the older ones
+  const token = crypto.randomBytes(24).toString("base64url");
+  mailbox.push({ to: user.email.toLowerCase(), type, token, redirect_to: redirectTo, used: false, atMs: Date.now(),
+    pkce: !!pkce, challenge: pkce?.challenge ?? null, method: pkce?.method ?? null,
+    link: `${ORIGIN}/auth/v1/verify?token=${token}&type=${type}&redirect_to=${encodeURIComponent(redirectTo)}` });
+}
+const publicMail = (m) => ({ to: m.to, type: m.type, token: m.token, redirect_to: m.redirect_to, used: m.used, at: new Date(m.atMs).toISOString(), pkce: m.pkce, link: m.link });
+const signupUserJson = (u, confirmed) => ({ ...userJson(u), role: confirmed ? "authenticated" : "", phone: "", confirmation_sent_at: new Date().toISOString(), updated_at: new Date().toISOString(), is_anonymous: false });
+const authError = (status, error_code, msg, extra = {}) => ({ status, json: { code: status, error_code, msg, ...extra } });
+
+async function handleSignup(url, body) {
+  const email = emailOf(body?.email), password = String(body?.password ?? "");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return authError(400, "email_address_invalid", `Email address "${email}" is invalid`);
+  if (password.length < 6) return authError(422, "weak_password", "Password should be at least 6 characters.", { weak_password: { reasons: ["length"] } });
+  const redirectTo = url.searchParams.get("redirect_to") ?? "";
+  const existing = (await pool.query("select * from auth.users where lower(email) = $1", [email])).rows[0];
+  if (existing) {
+    // GoTrue with "Confirm email" ON answers an already-registered address like a new one (no identities), so nobody can probe for accounts.
+    return { status: 200, json: { id: crypto.randomUUID(), aud: "authenticated", role: "", email, phone: "", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, identities: [], created_at: new Date().toISOString(), updated_at: new Date().toISOString(), is_anonymous: false } };
+  }
+  const autoconfirm = process.env.STANDIN_AUTOCONFIRM === "1";
+  const { rows: [u] } = await pool.query("insert into auth.users (email, raw_user_meta_data, email_confirmed_at) values ($1, $2, $3) returning *", [email, JSON.stringify(body?.data ?? {}), autoconfirm ? new Date() : null]);
+  passwords.set(email, password);
+  if (autoconfirm) return { status: 200, json: sessionFor(u) };
+  queueMail(u, "signup", redirectTo, pkceOf(body));
+  return { status: 200, json: signupUserJson(u, false) };
+}
+
+async function handleVerify(url) {
+  const redirectTo = url.searchParams.get("redirect_to") || ORIGIN;
+  const back = (params) => ({ status: 303, json: null, headers: { Location: `${redirectTo}${redirectTo.includes("?") ? "&" : "?"}${params}` } });
+  const mail = mailbox.find((m) => m.token === url.searchParams.get("token"));
+  if (!mail || mail.used) return back("error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+  mail.used = true; // a link works once
+  const user = (await pool.query("select * from auth.users where lower(email) = $1", [mail.to])).rows[0];
+  if (!user) return back("error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+  await pool.query("update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = $1", [user.id]);
+  if (!mail.pkce) {
+    // Implicit flow (a client that sent no challenge): the tokens come back after a "#", which a browser never sends to a server.
+    const s = sessionFor(user);
+    return { status: 303, json: null, headers: { Location: `${redirectTo}#access_token=${s.access_token}&expires_in=${s.expires_in}&refresh_token=${s.refresh_token}&token_type=bearer&type=${mail.type}` } };
+  }
+  const code = crypto.randomUUID();
+  flows.set(code, { user_id: user.id, challenge: mail.challenge, method: mail.method });
+  return back(`code=${code}`);
+}
+
+async function handlePkce(body) {
+  const flow = flows.get(String(body?.auth_code ?? ""));
+  if (!flow) return authError(400, "flow_state_not_found", "invalid flow state, no valid flow state found");
+  if (flow.challenge) {
+    const verifier = String(body?.code_verifier ?? "");
+    const computed = flow.method === "plain" ? verifier : crypto.createHash("sha256").update(verifier).digest("base64url");
+    if (computed !== flow.challenge) return authError(400, "bad_code_verifier", "code challenge does not match previously saved code verifier");
+  }
+  flows.delete(body.auth_code); // a code works once
+  const user = (await pool.query("select * from auth.users where id = $1", [flow.user_id])).rows[0];
+  return user ? { status: 200, json: sessionFor(user) } : authError(400, "flow_state_not_found", "invalid flow state, no valid flow state found");
+}
+
+async function handleResend(url, body) {
+  const email = emailOf(body?.email);
+  const user = (await pool.query("select * from auth.users where lower(email) = $1", [email])).rows[0];
+  // Same answer whether or not the address is waiting (nothing to learn from it); only a still-unconfirmed sign-up gets a new link.
+  if (user && !user.email_confirmed_at && passwords.has(email)) {
+    const last = mailbox.filter((m) => m.to === email && m.type === "signup").at(-1);
+    const sinceMs = last ? Date.now() - last.atMs : Infinity;
+    if (sinceMs < MAIL_INTERVAL_MS) return authError(429, "over_email_send_rate_limit", `For security purposes, you can only request this after ${Math.ceil((MAIL_INTERVAL_MS - sinceMs) / 1000)} seconds.`);
+    queueMail(user, "signup", url.searchParams.get("redirect_to") ?? "", pkceOf(body));
+  }
+  return { status: 200, json: { message_id: crypto.randomUUID() } };
+}
+
 async function handleAuth(req, url, body) {
   const route = url.pathname.replace(/^\/auth\/v1\//, "");
   if (route === ".well-known/jwks.json") return { status: 200, json: { keys: [] } };
@@ -396,12 +494,20 @@ async function handleAuth(req, url, body) {
     if (!r.rows[0]) return { status: 403, json: { code: 403, error_code: "user_not_found", msg: "User from sub claim in JWT does not exist" } };
     return { status: 200, json: userJson(r.rows[0]) };
   }
+  if (route === "signup" && req.method === "POST") return handleSignup(url, body);
+  if (route === "verify" && req.method === "GET") return handleVerify(url);
+  if (route === "resend" && req.method === "POST") return handleResend(url, body);
   if (route === "token" && req.method === "POST") {
     const grant = url.searchParams.get("grant_type");
+    if (grant === "pkce") return handlePkce(body);
     if (grant === "password") {
       const r = await pool.query("select * from auth.users where lower(email) = lower($1)", [body?.email ?? ""]);
-      if (!r.rows[0] || body?.password !== (process.env.LOCAL_TEST_PASSWORD ?? "Password123!")) return { status: 400, json: { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" } };
-      return { status: 200, json: sessionFor(r.rows[0]) };
+      const user = r.rows[0];
+      const own = user && passwords.has(emailOf(user.email)); // people who signed up here have their own password
+      const expected = own ? passwords.get(emailOf(user.email)) : (process.env.LOCAL_TEST_PASSWORD ?? "Password123!");
+      if (!user || body?.password !== expected) return { status: 400, json: { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" } };
+      if (own && !user.email_confirmed_at) return authError(400, "email_not_confirmed", "Email not confirmed");
+      return { status: 200, json: sessionFor(user) };
     }
     if (grant === "refresh_token") {
       const id = String(body?.refresh_token ?? "").replace(/^r-/, "");
@@ -428,6 +534,37 @@ async function handleStorage(req, url, claims) {
     const buf = files.get(key);
     if (!buf || !url.searchParams.get("token")) return err(404, "Object not found");
     return { status: 200, raw: buf };
+  }
+  // download as a signed-in user: only a file the caller can SEE under the real policies (like real Storage, anything hidden is "not found")
+  const authDl = /^object\/authenticated\/([^/]+)\/(.+)$/.exec(rest);
+  if (req.method === "GET" && authDl) {
+    const [, bucket, name] = authDl;
+    const visible = await withRole(claims, (c) => c.query("select 1 from storage.objects where bucket_id=$1 and name=$2", [bucket, name]).then((r) => r.rows));
+    const buf = files.get(`${bucket}/${name}`);
+    if (!visible.length || !buf) return err(400, "Object not found");
+    return { status: 200, raw: buf };
+  }
+  // download by public address: only for a bucket marked public (resumes and verification-docs are private, so this must always fail for them)
+  const publicDl = /^object\/public\/([^/]+)\/(.+)$/.exec(rest);
+  if (req.method === "GET" && publicDl) {
+    const [, bucket, name] = publicDl;
+    const { rows: [b] } = await pool.query("select public from storage.buckets where id=$1", [bucket]);
+    const buf = files.get(`${bucket}/${name}`);
+    if (!b?.public || !buf) return err(400, "Bucket not found");
+    return { status: 200, raw: buf };
+  }
+  // list the files directly inside a folder (what supabase.storage.from(bucket).list(folder) calls). Access is decided by the real policies.
+  const l = /^object\/list\/([^/]+)$/.exec(rest);
+  if (req.method === "POST" && l) {
+    const bucket = l[1];
+    const body = json() ?? {};
+    const prefix = String(body.prefix ?? "").replace(/^\/+|\/+$/g, "");
+    const limit = Math.min(Math.max(Number(body.limit ?? 100), 1), 1000), offset = Math.max(Number(body.offset ?? 0), 0);
+    const like = (prefix ? prefix.replace(/[\\%_]/g, "\\$&") + "/" : "") + "%";
+    const rows = await withRole(claims, (c) => c.query("select name from storage.objects where bucket_id=$1 and name like $2 order by name limit $3 offset $4", [bucket, like, limit, offset]).then((r) => r.rows));
+    const direct = rows.map((r) => r.name.slice(prefix ? prefix.length + 1 : 0)).filter((n) => n && !n.includes("/"));
+    const now = new Date().toISOString();
+    return { status: 200, json: direct.map((name) => ({ name, id: crypto.randomUUID(), created_at: now, updated_at: now, metadata: {} })) };
   }
   const m = /^object\/(sign\/)?([^/]+)\/(.+)$/.exec(rest);
   if (req.method === "POST" && m && !m[1]) {
@@ -463,6 +600,7 @@ async function handleStorage(req, url, claims) {
 }
 
 /* ---------------------------------------------------------------------------------------- server */
+let latencyMs = 0; // 0 = normal; set with POST /__latency {ms} (tests only)
 export async function start() {
   await loadMeta();
   const server = http.createServer(async (req, res) => {
@@ -477,6 +615,7 @@ export async function start() {
       if (req.method === "OPTIONS") return send({ status: 204, json: null, headers: { "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" } });
       if (url.pathname === "/__health") return send({ status: 200, json: { ok: true } });
       if (url.pathname === "/__reload") { await loadMeta(); return send({ status: 200, json: { ok: true } }); }
+      if (url.pathname === "/__mail") { const to = emailOf(url.searchParams.get("to")); return send({ status: 200, json: { messages: mailbox.filter((m) => !to || m.to === to).map(publicMail) } }); }
       if (url.pathname.startsWith("/storage/v1/")) {
         const t = bearer(req);
         const claims = t && t.includes(".") && !t.startsWith("sb_publishable_") ? verifyJwt(t) : { role: "anon" };
@@ -485,8 +624,22 @@ export async function start() {
         return send(r);
       }
       const body = ["POST", "PATCH", "PUT"].includes(req.method) ? await readBody(req) : null;
+      if (url.pathname === "/__mail/age" && req.method === "POST") { // test helper: pretend N seconds passed since this address was last e-mailed
+        const to = emailOf(body?.to), ms = Number(body?.seconds ?? 0) * 1000;
+        for (const m of mailbox) if (m.to === to) m.atMs -= ms;
+        return send({ status: 200, json: { ok: true } });
+      }
+      if (url.pathname === "/__latency" && req.method === "POST") { // test helper: make every data answer slow, so streamed page parts arrive late and a layout shift cannot hide
+        latencyMs = Math.max(0, Math.min(5000, Number(body?.ms ?? 0) || 0));
+        return send({ status: 200, json: { ok: true, ms: latencyMs } });
+      }
+      if (url.pathname === "/__max-rows" && req.method === "POST") { // test helper: behave like a hosted project whose "Max rows" setting is n
+        maxRows = Math.max(0, Math.min(100000, Number(body?.n ?? 0) || 0));
+        return send({ status: 200, json: { ok: true, maxRows } });
+      }
       if (url.pathname.startsWith("/auth/v1/")) return send(await handleAuth(req, url, body));
       if (url.pathname.startsWith("/rest/v1")) {
+        if (latencyMs) await new Promise((r) => setTimeout(r, latencyMs));
         const token = bearer(req);
         let claims = { role: "anon" };
         const isKey = !token || !token.includes(".") || token.startsWith("sb_publishable_");
@@ -504,6 +657,6 @@ export async function start() {
   return server;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { // works on Linux and Windows
   start().then(() => console.log(`local Supabase stand-in on http://127.0.0.1:${PORT} -> ${DATABASE_URL}`));
 }

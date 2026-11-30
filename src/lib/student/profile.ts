@@ -1,4 +1,5 @@
 import "server-only";
+import { cachedSkillNames } from "@/lib/cache/public-data";
 import { getViewer } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import type { MyProfile } from "./profile-schema";
@@ -11,7 +12,7 @@ export async function getMyProfile(): Promise<MyProfile | null> {
   const [{ data: sp }, { data: ss }, { data: all }, { data: rs }] = await Promise.all([
     supabase.from("student_profiles").select("headline, bio, college, degree, graduation_year, location").eq("profile_id", viewer.id).maybeSingle(),
     supabase.from("student_skills").select("skills(name)").eq("student_id", viewer.id).limit(50),
-    supabase.from("skills").select("name").order("name").limit(80),
+    cachedSkillNames().then((names) => ({ data: names.map((name) => ({ name })) })),
     supabase.from("resumes").select("id, label, file_name, is_default, size_bytes, created_at").eq("student_id", viewer.id).order("created_at", { ascending: false }).limit(10),
   ]);
   const skills = (ss ?? []).flatMap((r) => {

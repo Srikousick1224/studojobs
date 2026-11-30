@@ -5,12 +5,14 @@ import { Building2, Flag, GraduationCap, Hourglass, Users } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { BarChart, PageHeader, StatCard } from "@/components/ui/Misc";
 import { getAdminOverview } from "@/lib/admin/overview";
+import { listDailyRuns } from "@/lib/admin/daily-jobs";
+import { DailyJobsCard } from "@/components/features/DailyJobsCard";
 
 export const metadata: Metadata = { title: "Admin overview" };
 
 export default async function AdminOverview() {
   await connection();
-  const o = await getAdminOverview();
+  const [o, daily] = await Promise.all([getAdminOverview(), listDailyRuns()]);
   const todo = o.listingsAwaitingReview + o.companiesAwaitingVerification + o.openReports;
   return (
     <>
@@ -32,6 +34,7 @@ export default async function AdminOverview() {
         <h2 className="text-lg font-bold">New applications per week (last 8 weeks)</h2>
         <div className="mt-5"><BarChart data={o.weekly} /></div>
       </Card>
+      <DailyJobsCard ready={daily.ready} runs={daily.runs} />
     </>
   );
 }

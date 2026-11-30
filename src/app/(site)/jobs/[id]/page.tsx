@@ -8,6 +8,7 @@ import { ApplyForm } from "@/components/features/ApplyForm";
 import { ApplicationStatusBadge } from "@/components/features/ApplicationStatusBadge";
 import { LiveJobCard } from "@/components/features/LiveJobCard";
 import { SaveButton } from "@/components/features/SaveButton";
+import { ViewBeacon } from "@/components/features/ViewBeacon";
 import { Avatar, Notice } from "@/components/ui/Misc";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -103,6 +104,7 @@ async function JobBody({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
+      <ViewBeacon jobId={job.id} />
       <nav aria-label="Breadcrumb" className="mb-6 text-sm text-ink-500">
         <Link href="/jobs" className="hover:text-brand-600">Jobs</Link> / <span className="text-ink-800">{job.title}</span>
       </nav>
@@ -186,7 +188,7 @@ async function JobBody({ params }: { params: Promise<{ id: string }> }) {
 
 export default function JobPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-10"><div className="h-96 animate-pulse rounded-2xl bg-ink-100" aria-label="Loading opportunity" /></div>}>
+    <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-10"><div className="min-h-[80vh] animate-pulse rounded-2xl bg-ink-100" aria-label="Loading opportunity" /></div>}>
       <JobBody params={params} />
     </Suspense>
   );

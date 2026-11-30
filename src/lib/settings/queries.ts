@@ -1,6 +1,7 @@
 import "server-only";
 import { getViewer } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
+import { usesPasswordFrom } from "@/lib/account/delete-core";
 import { readSettings, type EmployerSettings, type StudentSettings } from "./schema";
 
 export interface SettingsPageData<S> {
@@ -25,12 +26,11 @@ export async function getSettingsData<R extends "student" | "employer">(role: R)
     supabase.auth.getUser(),
   ]);
   const missing = !!error && (error.code === "42P01" || error.code === "PGRST205");
-  const providers = (auth.user?.identities ?? []).map((i) => i.provider);
   return {
     fullName: profile?.full_name ?? viewer.fullName,
     email: viewer.email,
     phone: profile?.phone ?? "",
-    usesPassword: providers.length === 0 || providers.includes("email"),
+    usesPassword: usesPasswordFrom(auth.user?.identities),
     settings: readSettings(role, row?.data) as R extends "student" ? StudentSettings : EmployerSettings,
     preferencesReady: !missing,
   };

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { allowsSearchEngines, resolveAppEnvironment } from "./src/lib/app-env";
 
 /**
  * Content-Security-Policy.
@@ -32,6 +33,8 @@ function contentSecurityPolicy(): string {
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "frame-ancestors": ["'none'"],
+    "worker-src": ["'self'"],
+    "manifest-src": ["'self'"],
   };
   return Object.entries(directives).map(([k, v]) => `${k} ${v.join(" ")}`).join("; ");
 }
@@ -55,6 +58,17 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          // A staging, preview or local copy asks search engines to ignore every response (pages, files and JSON alike).
+          ...(allowsSearchEngines(resolveAppEnvironment(process.env)) ? [] : [{ key: "X-Robots-Tag", value: "noindex, nofollow" }]),
+        ],
+      },
+      {
+        // The service worker must never be cached, or a fix could take days to reach phones (Next.js PWA guide).
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
         ],
       },
     ];
