@@ -32,6 +32,7 @@ async function cleanup() {
   await q("delete from interview_prep where student_id=$1", [sid]);
   await q("delete from student_skills where student_id=$1", [sid]);
   await q("delete from job_features");
+  await q("delete from interviews where application_id in (select id from applications where student_id=$1)", [sid]); // e8 leaves one upcoming interview behind
 }
 await cleanup();
 
@@ -170,6 +171,7 @@ try {
     await ctx.addCookies([{ name: "studojob-lang", value: "ta", url: BASE }]);
     await page.goto(BASE + "/jobs", { waitUntil: "networkidle" });
     t.check("7 Tamil: the Find jobs title is in Tamil", (await page.locator("h1").innerText()).includes("வாய்ப்பை"));
+    await page.waitForFunction(() => document.documentElement.lang === "ta-IN", null, { timeout: 15000 }).catch(() => {}); // set after hydration
     t.check("7 Tamil: <html lang> is ta-IN", (await page.evaluate(() => document.documentElement.lang)) === "ta-IN");
     await axe("/jobs (Tamil)", page);
     await page.setViewportSize({ width: 375, height: 800 });
@@ -225,6 +227,7 @@ try {
     await Promise.all([st.page.waitForURL(/college=shared/), st.page.getByRole("button", { name: "Start sharing" }).click()]);
     t.check("9 the student chooses to share, with their name", /placement office now sees/.test(await st.page.locator("#college").innerText()));
     const off = await open(OFFICER, "/college");
+    await off.page.waitForFunction(() => /Students sharing\s*1/.test(document.querySelector("main").innerText), null, { timeout: 15000 }).catch(() => {}); // the number counts up from 0
     t.check("9 the officer sees 1 student sharing", /Students sharing\s*1/.test(await off.page.locator("main").innerText()));
     const offMain = await off.page.locator("main").innerText();
     t.check("9 the officer sees the student's name and numbers only", (await off.page.locator("table").innerText().catch(() => "")).includes(studentName) && !offMain.includes("Frontend Developer Intern"), offMain.slice(0, 300).replace(/\s+/g, " "));
