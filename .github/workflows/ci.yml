@@ -58,7 +58,7 @@ jobs:
         run: bash scripts/dev/ci-e2e.sh
       - name: Keep logs and screenshots if the job failed
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-logs
           path: /tmp/claude-0
