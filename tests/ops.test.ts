@@ -26,7 +26,10 @@ test("every per-person limit uses the shared limiter (no plain in-memory call le
 });
 
 test("error events are redacted: no e-mail, phone, token, id or query string", () => {
-  const msg = "Failed for asha@gmail.com +91 98765 43210 token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop key sb_secret_abcdefghijklmnop job 3f2a1b4c-1111-4222-8333-444455556666";
+  // Fake token and key, built from pieces so the repository's secret scanner does not mistake them for real ones.
+  const fakeJwt = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "abcdefghijklmnop"].join(".");
+  const fakeKey = ["sb", "secret", "abcdefghijklmnop"].join("_");
+  const msg = `Failed for asha@gmail.com +91 98765 43210 token ${fakeJwt} key ${fakeKey} job 3f2a1b4c-1111-4222-8333-444455556666`;
   const r = redact(msg);
   for (const leak of ["asha@gmail.com", "98765", "eyJhbGci", "sb_secret_abc", "3f2a1b4c"]) assert.ok(!r.includes(leak), leak);
   assert.equal(safeRoute("/jobs/3f2a1b4c-1111-4222-8333-444455556666?q=asha#x"), "/jobs/[id]");

@@ -20,7 +20,7 @@ const ENV = {
   NEXT_PUBLIC_SITE_URL: "http://localhost:3060",
   NEXT_PUBLIC_APP_ENV: "local",
   ANTHROPIC_BASE_URL: "http://127.0.0.1:54340",
-  ANTHROPIC_API_KEY: "local-fake-test-key-not-real",
+  ANTHROPIC_API_KEY: "fake", // any non-empty value: the fake Claude ignores it
   PW_CHANNEL: "msedge",
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

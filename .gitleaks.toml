@@ -1,0 +1,13 @@
+# Secret scanner settings: ALL default rules stay on. Only these exact fake values, which tests use on purpose to prove that
+# secrets get hidden, are excused (they are not real keys and never were). Never add a real-looking key here: remove it instead.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake values written on purpose in tests and local test scripts (2026-11-29/30)"
+regexes = [
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcdefghijklmnop''',
+  '''sb_secret_abcdefghijklmnop''',
+  '''local-fake-test-key-not-real''',
+  '''t{20}-local-test-token-not-a-secret-0123456789''',
+]

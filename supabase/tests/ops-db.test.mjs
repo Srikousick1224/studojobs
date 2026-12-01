@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { makeDb, proposedFile, read, rollbackFile, runner } from "./pglite-helpers.mjs";
 
 const ALL = [/000009_/, /000010_/, /000011_/, /000012_/, /000013_/, /000014_/, /000015_/, /000016_/, /000017_/, /000018_/, /000019_/, /000020_/, /000021_/];
-const TOKEN = "t".repeat(20) + "-local-test-token-not-a-secret-0123456789";
+const TOKEN = "t".repeat(48); // a fake worker token (long enough, low entropy, never real)
 const sha = (s) => createHash("sha256").update(s, "utf8").digest("hex");
 
 async function suite(label, before) {
