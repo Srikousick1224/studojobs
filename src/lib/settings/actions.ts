@@ -1,9 +1,10 @@
 "use server";
 
+import { sharedRateLimit } from "@/lib/security/shared-rate-limit";
 import { revalidatePath } from "next/cache";
 import { getViewer } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
-import { rateLimit, tooManyMessage } from "@/lib/security/rate-limit";
+import { tooManyMessage } from "@/lib/security/rate-limit";
 import type { ActionResult } from "@/lib/stage-e/result";
 import { accountInput, emailInput, employerSettings, passwordInput, studentSettings } from "./schema";
 
@@ -36,7 +37,7 @@ export async function changePasswordAction(payload: unknown): Promise<ActionResu
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Please check the form.");
   const viewer = await me();
   if (!viewer) return fail("Please sign in again.");
-  const limit = rateLimit(`password:${viewer.id}`, 5, 60 * 60 * 1000);
+  const limit = await sharedRateLimit("password", 5, 60 * 60 * 1000, viewer.id);
   if (!limit.ok) return fail(tooManyMessage(limit));
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
@@ -51,7 +52,7 @@ export async function changeEmailAction(payload: unknown): Promise<ActionResult>
   const viewer = await me();
   if (!viewer) return fail("Please sign in again.");
   if (parsed.data.email === viewer.email.toLowerCase()) return fail("That is already your email address.");
-  const limit = rateLimit(`email-change:${viewer.id}`, 5, 60 * 60 * 1000);
+  const limit = await sharedRateLimit("email-change", 5, 60 * 60 * 1000, viewer.id);
   if (!limit.ok) return fail(tooManyMessage(limit));
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ email: parsed.data.email });

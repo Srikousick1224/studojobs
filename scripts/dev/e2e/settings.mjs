@@ -50,14 +50,14 @@ try {
   await page.waitForTimeout(2200);
   await page.screenshot({ path: `${SHOTS}/student-dashboard.png` });
   t.check("student: greeting shown", /Good (morning|afternoon|evening)|Good night|Burning/.test(await page.locator("h1").first().innerText()));
-  t.check("student: quick actions + ring + pipeline present", (await page.locator('[aria-label="Quick actions"] a').count()) === 5 && (await page.locator(".ring-draw").count()) === 1 && (await page.getByText("Application pipeline").count()) === 1);
+  t.check("student: quick actions + ring + pipeline present", (await page.locator('[aria-label="Quick actions"] a').count()) === 6 /* Résumé builder added 2026-11-29 */ && (await page.locator(".ring-draw").count()) === 1 && (await page.getByText("Application pipeline").count()) === 1);
   const pillTop = await page.locator(".nav-pill").evaluate((e) => e.style.transform);
   t.check("student: sidebar pill sits on Overview", pillTop === "translateY(0px)", pillTop);
   await page.getByRole("link", { name: "Settings" }).first().click(); await page.waitForURL("**/student/settings");
   await page.getByRole("tab", { name: "Account" }).waitFor();
   t.check("student: settings page has 5 tabs", (await page.getByRole("tab").count()) === 5);
   const pill2 = await page.locator(".nav-pill").evaluate((e) => e.style.transform);
-  t.check("student: sidebar pill moved to Settings", pill2 === "translateY(240px)", pill2);
+  t.check("student: sidebar pill moved to Settings", pill2 === "translateY(384px)" /* 3 menu items added above Settings on 2026-11-29 (3 x 48 px) */, pill2);
   // account
   await page.getByLabel("Full name").fill("Asha Kumar"); await page.getByLabel("Phone (optional)").fill("+91 98765 43210");
   await page.getByRole("button", { name: "Save changes" }).click(); await page.getByText("Account details saved.").waitFor({ timeout: 8000 }).catch(() => {});

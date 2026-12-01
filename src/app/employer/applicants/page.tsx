@@ -30,7 +30,7 @@ export default async function ApplicantsPage() {
 
   return (
     <>
-      <PageHeader title="Applicants" text="Review candidates for your roles and move them through your pipeline." />
+      <PageHeader title="Applicants" text="Review candidates for your roles and move them through your pipeline." action={rows.length > 0 ? <a href="/api/employer/applicants-csv" download className="inline-flex h-10 items-center rounded-xl px-4 text-sm font-semibold text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50">Download CSV</a> : undefined} />
       {error && <Notice tone="error">{error}</Notice>}
       {!error && rows.length === 0 && (
         <EmptyState icon={Users} title="No applicants yet" text="When students apply to your published roles, they will appear here." />

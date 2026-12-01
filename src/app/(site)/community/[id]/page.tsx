@@ -47,7 +47,7 @@ export default function PostPage({ params }: { params: Promise<{ id: string }> }
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-10 sm:px-6">
       <Link href="/community" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to community</Link>
-      <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-ink-100" />}>
+      <Suspense fallback={<div className="min-h-[70vh] animate-pulse rounded-2xl bg-ink-100" />}>
         <Thread params={params} />
       </Suspense>
     </div>

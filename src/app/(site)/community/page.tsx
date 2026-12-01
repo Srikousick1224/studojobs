@@ -105,7 +105,7 @@ export default function CommunityPage({ searchParams }: { searchParams: Promise<
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
       <PageHeader title="Community" text="Ask questions, share tips and celebrate wins with other students and employers." />
-      <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-ink-100" aria-label="Loading posts" />}>
+      <Suspense fallback={<div className="min-h-[80vh] animate-pulse rounded-2xl bg-ink-100" aria-label="Loading posts" />}>
         <Feed searchParams={searchParams} />
       </Suspense>
     </div>

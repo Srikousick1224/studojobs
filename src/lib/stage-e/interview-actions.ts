@@ -1,9 +1,10 @@
 "use server";
 
+import { sharedRateLimit } from "@/lib/security/shared-rate-limit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/dal";
-import { rateLimit, tooManyMessage } from "@/lib/security/rate-limit";
+import { tooManyMessage } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { interviewInput } from "./interview-schema";
 import type { ActionResult } from "./result";
@@ -20,7 +21,7 @@ export async function scheduleInterviewAction(payload: unknown): Promise<ActionR
   const viewer = await requireRole("employer");
   const parsed = interviewInput.safeParse(payload);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Please check the interview details.");
-  const limited = rateLimit(`interview:${viewer.id}`, 30, 60 * 60 * 1000);
+  const limited = await sharedRateLimit("interview", 30, 60 * 60 * 1000, viewer.id);
   if (!limited.ok) return fail(tooManyMessage(limited));
   const d = parsed.data;
   const supabase = await createClient();

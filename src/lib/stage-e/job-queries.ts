@@ -4,7 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getViewer } from "@/lib/auth/dal";
 import { isSupabaseConfigured, NOT_CONFIGURED_MESSAGE } from "@/lib/env";
 import { payLabel } from "./format";
+import { cachedCategories } from "@/lib/cache/public-data";
 import { escapeLike, type JobListItem } from "./job-view";
+import { buildSearchArgs, cleanQuery, isMissingFunction, JOB_TYPES, LEVELS, orderByIds, parseHits, WORK_MODES } from "@/lib/search/search-core";
 
 /**
  * Real reads for job discovery and employer job management.
@@ -89,29 +91,69 @@ export interface JobSearch {
 }
 
 
-export async function searchPublicJobs(s: JobSearch): Promise<Result<JobListItem> & { total: number }> {
-  if (!isSupabaseConfigured()) return { rows: [], total: 0, error: NOT_CONFIGURED_MESSAGE };
+export type SearchResult = Result<JobListItem> & { total: number; fuzzy?: boolean };
+
+/**
+ * Ranked search (migration 017). The database function returns the ids of one page in ranked order plus the total; we then load those listings
+ * and put them back in that order. Returns null when the function is not there (migration not applied yet), so the caller can use the plain search.
+ */
+async function rankedSearch(supabase: Awaited<ReturnType<typeof createClient>>, s: JobSearch, q: string, page: number): Promise<SearchResult | null> {
+  const ask = async (p: number) => supabase.rpc("search_jobs", buildSearchArgs(s, q, p, PAGE_SIZE));
+  let { data, error } = await ask(page);
+  if (error) return isMissingFunction(error) ? null : { rows: [], total: 0, fuzzy: false, error: GENERIC };
+  let hits = parseHits(data);
+  if (!hits) return null;
+  if (hits.length === 0 && page > 1) {
+    // A page past the end (the list got shorter): ask for page 1 only to learn the real total.
+    ({ data, error } = await ask(1));
+    if (error) return isMissingFunction(error) ? null : { rows: [], total: 0, fuzzy: false, error: GENERIC };
+    hits = parseHits(data);
+    if (!hits) return null;
+    return { rows: [], total: hits[0]?.total ?? 0, fuzzy: hits[0]?.is_fuzzy ?? false, error: null };
+  }
+  if (hits.length === 0) return { rows: [], total: 0, fuzzy: false, error: null };
+
+  const ids = hits.map((h) => h.job_id);
+  const loaded = await supabase.from("jobs").select(PUBLIC_SELECT).in("id", ids).eq("status", "published");
+  if (loaded.error) return { rows: [], total: 0, fuzzy: false, error: GENERIC };
+  const rows = orderByIds(ids, parseRows(publicJobRow, loaded.data)).flatMap((r) => {
+    const item = toListItem(r);
+    return item ? [item] : [];
+  });
+  return { rows, total: hits[0].total, fuzzy: hits[0].is_fuzzy, error: null };
+}
+
+export async function searchPublicJobs(s: JobSearch): Promise<SearchResult> {
+  if (!isSupabaseConfigured()) return { rows: [], total: 0, fuzzy: false, error: NOT_CONFIGURED_MESSAGE };
   const supabase = await createClient();
   const page = Math.max(1, Math.floor(s.page ?? 1));
   const from = (page - 1) * PAGE_SIZE;
+
+  const q = cleanQuery(s.q);
+  if (q) {
+    const ranked = await rankedSearch(supabase, s, q, page);
+    if (ranked) return ranked;
+    // else: the ranked search is not available here, so use the plain full-text search below
+  }
+
   let query = supabase.from("jobs").select(PUBLIC_SELECT, { count: "exact" }).eq("status", "published");
-  if (s.type && (["job", "internship", "freelance"] as string[]).includes(s.type)) query = query.eq("type", s.type);
-  if (s.mode && (["remote", "hybrid", "onsite"] as string[]).includes(s.mode)) query = query.eq("work_mode", s.mode);
-  if (s.level && (["internship", "entry", "graduate", "junior"] as string[]).includes(s.level)) query = query.eq("level", s.level);
+  if (s.type && (JOB_TYPES as readonly string[]).includes(s.type)) query = query.eq("type", s.type);
+  if (s.mode && (WORK_MODES as readonly string[]).includes(s.mode)) query = query.eq("work_mode", s.mode);
+  if (s.level && (LEVELS as readonly string[]).includes(s.level)) query = query.eq("level", s.level);
   if (s.paid) query = query.eq("is_paid", true);
   if (s.location?.trim()) query = query.ilike("location", `%${escapeLike(s.location.trim().slice(0, 100))}%`);
   if (s.category && /^\d+$/.test(s.category)) query = query.eq("category_id", Number(s.category));
-  if (s.q?.trim()) query = query.textSearch("search", s.q.trim().slice(0, 100), { type: "websearch", config: "english" });
+  if (q) query = query.textSearch("search", q, { type: "websearch", config: "english" });
 
   const { data, error, count } = await query
     .order("published_at", { ascending: false })
     .range(from, from + PAGE_SIZE - 1);
-  if (error) return { rows: [], total: 0, error: GENERIC };
+  if (error) return { rows: [], total: 0, fuzzy: false, error: GENERIC };
   const rows = parseRows(publicJobRow, data).flatMap((r) => {
     const item = toListItem(r);
     return item ? [item] : [];
   });
-  return { rows, total: count ?? 0, error: null };
+  return { rows, total: count ?? 0, fuzzy: false, error: null };
 }
 
 /** One published, unexpired job, or null. Also used to hide drafts from the public detail page. */
@@ -145,11 +187,10 @@ export async function getPublicJob(id: string): Promise<{ job: (JobListItem & { 
   };
 }
 
+/** Categories are the same for everyone: served from the server cache (src/lib/cache/public-data.ts). */
 export async function listCategories(): Promise<{ id: number; name: string }[]> {
   if (!isSupabaseConfigured()) return [];
-  const supabase = await createClient();
-  const { data } = await supabase.from("job_categories").select("id, name").order("name");
-  return parseRows(z.object({ id: z.number(), name: z.string() }), data);
+  return cachedCategories();
 }
 
 // ---------------------------------------------------------------------------
@@ -197,12 +238,26 @@ const myJobRow = z.object({
 });
 export type MyJob = z.output<typeof myJobRow> & { applicants: number };
 
+/**
+ * Ids of the companies the signed-in user owns. "My jobs" must filter by these: RLS also lets every signed-in user read
+ * other companies' PUBLISHED listings, so without this filter they would appear in "My jobs" and on the edit page.
+ */
+export async function myCompanyIds(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string[]> {
+  const viewer = await getViewer();
+  if (!viewer) return [];
+  const { data } = await supabase.from("companies").select("id").eq("owner_id", viewer.id);
+  return (data ?? []).map((c) => String(c.id));
+}
+
 export async function listMyJobs(): Promise<Result<MyJob>> {
   if (!isSupabaseConfigured()) return { rows: [], error: NOT_CONFIGURED_MESSAGE };
   const supabase = await createClient();
+  const companyIds = await myCompanyIds(supabase);
+  if (companyIds.length === 0) return { rows: [], error: null };
   const { data, error } = await supabase
     .from("jobs")
     .select("id, title, status, type, location, work_mode, level, is_paid, application_deadline, created_at, moderation_note")
+    .in("company_id", companyIds)
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) return { rows: [], error: GENERIC };
@@ -220,9 +275,12 @@ export async function listMyJobs(): Promise<Result<MyJob>> {
 export async function getMyJob(id: string) {
   if (!UUID.safeParse(id).success || !isSupabaseConfigured()) return null;
   const supabase = await createClient();
+  const companyIds = await myCompanyIds(supabase);
+  if (companyIds.length === 0) return null;
   const { data } = await supabase
     .from("jobs")
     .select("id, title, summary, responsibilities, requirements, perks, type, work_mode, employment, level, location, category_id, is_paid, pay_min, pay_max, pay_period, application_deadline, status")
+    .in("company_id", companyIds)
     .eq("id", id)
     .maybeSingle();
   const p = z

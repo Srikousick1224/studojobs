@@ -64,6 +64,7 @@ export function InterviewPanel({ applicationId, interviews, canSchedule }: { app
               <p className="font-semibold text-ink-900"><LocalTime iso={i.scheduledAt} /> · {i.durationMinutes} min · {INTERVIEW_MODE_LABEL[i.mode]}</p>
               {(i.location || i.meetingLink) && <p className="truncate text-xs text-ink-600">{i.location ?? i.meetingLink}</p>}
             </div>
+            <a href={`/api/interviews/${i.id}/ics`} download className="text-xs font-semibold text-brand-700 underline-offset-2 hover:underline">Add to calendar</a>
             <ActionButton action={cancelInterviewAction as (p: Record<string, string | number>) => Promise<ActionResult>} payload={{ interviewId: i.id }} label="Cancel" variant="ghost" confirm="Cancel this interview? The student will see it removed." />
           </div>
         );

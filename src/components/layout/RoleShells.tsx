@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Bookmark, LayoutDashboard, Settings, PlusCircle, Send, ShieldAlert, UserRound, Users, Briefcase, Building2 } from "lucide-react";
+import { Star, School, Bell, BellRing, FileText, GraduationCap, Bookmark, LayoutDashboard, Settings, PlusCircle, Send, ShieldAlert, ChartColumn, ScrollText, UserRound, Users, Briefcase, Building2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { DashboardShell, type NavItem } from "@/components/layout/DashboardShell";
 import type { Role } from "@/lib/auth/roles";
@@ -13,6 +13,9 @@ const NAV: Record<Role, { label: string; items: NavItem[] }> = {
       { href: "/student", label: "Overview", icon: LayoutDashboard },
       { href: "/student/applications", label: "Applications", icon: Send },
       { href: "/student/saved", label: "Saved", icon: Bookmark },
+      { href: "/student/searches", label: "Searches", icon: BellRing },
+      { href: "/student/resume", label: "Résumé builder", icon: FileText },
+      { href: "/student/interview-prep", label: "Interview prep", icon: GraduationCap },
       { href: "/student/profile", label: "Profile", icon: UserRound },
       { href: "/student/notifications", label: "Notifications", icon: Bell },
       { href: "/student/settings", label: "Settings", icon: Settings },
@@ -26,6 +29,7 @@ const NAV: Record<Role, { label: string; items: NavItem[] }> = {
       { href: "/employer/company", label: "Company", icon: Building2 },
       { href: "/employer/jobs", label: "My jobs", icon: Briefcase },
       { href: "/employer/jobs/new", label: "Post a role", icon: PlusCircle },
+      { href: "/employer/analytics", label: "Analytics", icon: ChartColumn },
       { href: "/employer/notifications", label: "Notifications", icon: Bell },
       { href: "/employer/settings", label: "Settings", icon: Settings },
     ],
@@ -35,6 +39,10 @@ const NAV: Record<Role, { label: string; items: NavItem[] }> = {
     items: [
       { href: "/admin", label: "Overview", icon: LayoutDashboard },
       { href: "/admin/moderation", label: "Moderation", icon: ShieldAlert },
+      { href: "/admin/metrics", label: "Numbers", icon: ChartColumn },
+      { href: "/admin/audit", label: "Audit log", icon: ScrollText },
+      { href: "/admin/featured", label: "Featured", icon: Star },
+      { href: "/admin/colleges", label: "Colleges", icon: School },
     ],
   },
 };

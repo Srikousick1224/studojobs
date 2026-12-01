@@ -3,6 +3,7 @@
  *   node scripts/dev/mint-session.mjs student@test.local            -> session JSON
  *   node scripts/dev/mint-session.mjs student@test.local --cookie   -> value for the sb-<host>-auth-token cookie
  */
+import { pathToFileURL } from "node:url";
 import pg from "pg";
 import { sessionFor } from "./local-supabase.mjs";
 
@@ -17,7 +18,7 @@ export async function mint(email, databaseUrl = process.env.DATABASE_URL ?? "pos
 }
 export const cookieValue = (session) => "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url");
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { // works on Linux and Windows
   const s = await mint(process.argv[2]);
   console.log(process.argv.includes("--cookie") ? cookieValue(s) : JSON.stringify(s));
 }

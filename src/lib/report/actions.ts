@@ -1,10 +1,11 @@
 "use server";
 
+import { sharedRateLimit } from "@/lib/security/shared-rate-limit";
 import { revalidatePath } from "next/cache";
 import { getViewer } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/lib/stage-e/result";
-import { rateLimit, tooManyMessage } from "@/lib/security/rate-limit";
+import { tooManyMessage } from "@/lib/security/rate-limit";
 import { companyReportInput, listingReportInput } from "./schema";
 
 /** Report a published listing. The reporter is the signed-in user (the database guard enforces it again); one report per person per listing. */
@@ -13,7 +14,7 @@ export async function reportListingAction(payload: unknown): Promise<ActionResul
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Please check the form." };
   const viewer = await getViewer();
   if (!viewer || viewer.isSuspended || !viewer.onboarded) return { ok: false, message: "Please sign in to send a report." };
-  const limit = rateLimit(`report:${viewer.id}`, 10, 60 * 60 * 1000);
+  const limit = await sharedRateLimit("report", 10, 60 * 60 * 1000, viewer.id);
   if (!limit.ok) return { ok: false, message: tooManyMessage(limit) };
   const supabase = await createClient();
   const { jobId, reason, details } = parsed.data;
@@ -36,7 +37,7 @@ export async function reportCompanyAction(payload: unknown): Promise<ActionResul
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Please check the form." };
   const viewer = await getViewer();
   if (!viewer || viewer.isSuspended || !viewer.onboarded) return { ok: false, message: "Please sign in to send a report." };
-  const limit = rateLimit(`report:${viewer.id}`, 10, 60 * 60 * 1000);
+  const limit = await sharedRateLimit("report", 10, 60 * 60 * 1000, viewer.id);
   if (!limit.ok) return { ok: false, message: tooManyMessage(limit) };
   const supabase = await createClient();
   const { companyId, reason, details } = parsed.data;

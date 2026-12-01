@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { AppearanceSettings } from "@/components/features/AppearanceSettings";
 import { ChipGroup, ResultNote, SaveBar, SettingsCard, SwitchRow, useAction } from "@/components/settings/controls";
+import { DeleteAccountCard } from "@/components/settings/DeleteAccountCard";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Misc";
@@ -216,7 +217,7 @@ function PreferencesTab(props: Props & { p: Prefs }) {
   );
 }
 
-function SecurityTab({ email, usesPassword }: Props) {
+function SecurityTab({ email, usesPassword, role }: Props) {
   const router = useRouter();
   const pw = useAction();
   const em = useAction();
@@ -264,9 +265,13 @@ function SecurityTab({ email, usesPassword }: Props) {
         </Button>
       </SettingsCard>
 
-      <SettingsCard danger title="Delete account" text="Deleting an account removes your profile, applications and saved items for good.">
-        <Button href="/contact" variant="secondary" className="text-rose-700">Contact us to delete my account</Button>
-      </SettingsCard>
+      {role === "student" ? (
+        <DeleteAccountCard usesPassword={usesPassword} />
+      ) : (
+        <SettingsCard danger title="Delete account" text="A company account is linked to listings and to students' applications, so a person on our team deletes it for you.">
+          <Button href="/contact" variant="secondary" className="text-rose-700">Contact us to delete my account</Button>
+        </SettingsCard>
+      )}
     </>
   );
 }

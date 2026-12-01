@@ -67,6 +67,8 @@ try {
   t.check("resume: first resume becomes the default", rows[0]?.is_default === true);
   t.check("resume: stored under the student's own folder with a random name", rows[0]?.storage_path?.startsWith(`${student}/`) && !rows[0].storage_path.includes("cv.pdf"), rows[0]?.storage_path);
 
+  // The form clears itself when the first upload finishes; wait for that, or the clearing can wipe the next label we type.
+  await page.waitForFunction(() => document.querySelector("#resume-label")?.value === "", null, { timeout: 15000 }).catch(() => {});
   await page.locator("#resume-label").fill("Second");
   await page.locator("#resume-file").setInputFiles({ name: "cv2.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: DOCX });
   await page.getByRole("button", { name: "Upload" }).click();
@@ -183,9 +185,12 @@ try {
   // settings page shows the button as a real download link
   await sp.goto(`${BASE}/student/settings`);
   await sp.getByRole("tab", { name: "Security" }).click();
-  const dl = sp.getByRole("link", { name: /Download my data/ });
-  await dl.waitFor({ timeout: 8000 });
-  t.check("export: Settings > Security has a 'Download my data' download link", (await dl.getAttribute("href")) === "/api/account/export" && (await dl.getAttribute("download")) !== null);
+  // The Security tab now has two such links (the Privacy card button and the one inside the Delete account card);
+  // both must be real downloads that point at the export route, so check every one of them.
+  const dls = sp.getByRole("link", { name: /Download my data/ });
+  await dls.first().waitFor({ timeout: 8000 });
+  const dlInfo = await dls.evaluateAll((els) => els.map((el) => ({ href: el.getAttribute("href"), download: el.getAttribute("download") })));
+  t.check("export: Settings > Security has 'Download my data' download link(s), every one pointing at the export route", dlInfo.length >= 1 && dlInfo.every((l) => l.href === "/api/account/export" && l.download !== null));
 
   // ================= report a company =================
   await sp.goto(`${BASE}/report?company=e8-e2e-co`);
