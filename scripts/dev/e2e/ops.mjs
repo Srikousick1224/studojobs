@@ -92,7 +92,12 @@ try {
 
   // ---- when the database is gone, health says 503 (and still says nothing about why) -------------------------------------------------------------------
   try {
-    spawnSync("pkill", ["-f", "local-supabase.mjs"]); // no shell: a shell command line would contain the pattern and kill itself
+    if (process.platform === "win32") {
+      // Windows has no pkill: stop whatever listens on the stand-in's port.
+      spawnSync("powershell", ["-NoProfile", "-Command", "Get-NetTCPConnection -LocalPort 54331 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"]);
+    } else {
+      spawnSync("pkill", ["-f", "local-supabase.mjs"]); // no shell: a shell command line would contain the pattern and kill itself
+    }
     t.check("the stand-in is really stopped for this check", await until(async () => !(await standinUp()), 10000));
     // The answer is remembered for 10 seconds, so the first calls may still say "ok". Wait for the memory to expire.
     let down = null;

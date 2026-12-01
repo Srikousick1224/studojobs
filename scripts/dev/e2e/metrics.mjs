@@ -107,7 +107,7 @@ try {
   // ---- the weekly note can be copied ---------------------------------------------------------------------------------
   await page.getByRole("button", { name: "Copy the note" }).click();
   await page.getByText("Copied.").waitFor({ timeout: 5000 });
-  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  const clip = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n"); // the Windows clipboard stores line breaks as CRLF
   const boxText = await page.locator("#weekly-note-text").inputValue();
   t.check("the copied text is the weekly note, with every metric and the two questions", clip === boxText && /StudoJob weekly note, \d+ \w+ \d{4}/.test(clip) && [1, 2, 3, 4, 5, 6, 7].every((n) => clip.includes(`\n${n}. `)) && /What we learned this week:/.test(clip) && /What we change next week:/.test(clip));
   t.check("no console errors", errs.length === 0, errs.join(" | "));

@@ -82,6 +82,9 @@ Last updated: 2026-11-30 (Monday), after the "finish the remaining work" session
 | 3. Real world, needs you | 1 | 15 | 6.7% |
 | **All** | **37.0** | **56** | **66.1% done, 33.9% left** |
 
+### 2026-12-01: no change in the number (66.1%)
+The full browser-journey chain was re-run end to end on Harish's Windows PC (local stand-in): 22 journey runs, 988 checks, 0 failures (Lighthouse skipped: needs a download). This confirms the existing 1s for Group 1 items 3, 4 and 7 on today's code; nothing new can be counted without real services.
+
 ### 2026-11-30 (later): 65.2% → 66.1% (37.0 of 56)
 +0.5 on Group 2 item 4, AI match explanations (built after Harish said yes; tested against a local fake Claude only).
 
