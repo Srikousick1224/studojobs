@@ -170,6 +170,7 @@ try {
     const { page, ctx, errors } = await open(null, "/jobs", ctxOpts);
     await ctx.addCookies([{ name: "studojob-lang", value: "ta", url: BASE }]);
     await page.goto(BASE + "/jobs", { waitUntil: "networkidle" });
+    await page.waitForFunction(() => { const h = document.querySelectorAll("h1"); return h.length === 1 && h[0].innerText !== "Find your next opportunity"; }, null, { timeout: 15000 }).catch(() => {}); // English placeholder is replaced by Tamil
     t.check("7 Tamil: the Find jobs title is in Tamil", (await page.locator("h1").innerText()).includes("வாய்ப்பை"));
     await page.waitForFunction(() => document.documentElement.lang === "ta-IN", null, { timeout: 15000 }).catch(() => {}); // set after hydration
     t.check("7 Tamil: <html lang> is ta-IN", (await page.evaluate(() => document.documentElement.lang)) === "ta-IN");
